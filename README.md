@@ -1,40 +1,90 @@
 # CS 5800 Final Project – Part 2
-## Distributed Weather Alert System (initial implementation)
+## Distributed Weather Alert System
 
-The weather service retrieves current conditions from Open-Meteo, evaluates heat and wind rules and publishes alerts to RabbitMQ. An independently running notification service consumes JSON alerts and prints them. This is an educational demonstration, not an official weather warning service.
+**Author:** Grace Le
 
-### Setup
-1. Install Java 21, Maven (or use IntelliJ's bundled Maven), and Docker Desktop. Open this folder in IntelliJ and load Maven.
-2. Start Docker Desktop. From the project terminal run `docker compose up -d --wait`.
-3. Run `notification.NotificationApplication` in IntelliJ. Leave it running.
-4. Run `weather.WeatherApplication` separately in IntelliJ. Leave both JVMs running.
-5. In the terminal run the following requests (or use requests.http with an HTTP client):
+### Project Context
 
-```bash
-curl http://localhost:8080/api/weather/health
-curl -X POST 'http://localhost:8080/api/weather/check?lat=34.05&lon=-118.25'
-curl -X POST 'http://localhost:8080/api/weather/demo'
-curl -X POST 'http://localhost:8080/api/weather/check?lat=100&lon=-118.25'
-```
+The Distributed Weather Alert System retrieves weather information from an external API, evaluates weather conditions, and generates alerts for high temperatures and strong winds. The application uses two independent Java services that communicate through RabbitMQ.
 
-The live check calls Open-Meteo on a cache miss. It may produce zero alerts. The demo uses explicitly simulated weather (40 C, 65 km/h) and should produce two real broker messages and two console notifications. Inspect RabbitMQ at http://localhost:15672 (guest / guest, local development only). Stop both applications before `docker compose down`.
+### Requirements and Use Cases
 
-CLI alternative: in separate terminals run `mvn compile exec:java -Dexec.mainClass=notification.NotificationApplication` and `mvn compile exec:java -Dexec.mainClass=weather.WeatherApplication`.
+- Retrieve real weather data from Open-Meteo.
+- Provide a REST API for weather requests.
+- Detect high temperatures and strong winds.
+- Publish weather alerts through RabbitMQ.
+- Receive and display weather notifications.
+- Cache weather responses to reduce unnecessary API calls.
+- Validate geographic coordinates.
+- Support simulated weather conditions for testing.
 
-### Patterns
-- Adapter: OpenMeteoAdapter translates external JSON.
-- Proxy: CachingWeatherProxy caches readings for one minute.
-- Strategy: HeatAlertStrategy and WindAlertStrategy evaluate independent rules.
-- Builder: WeatherAlert.Builder creates alerts.
-- Observer: AlertSubject dispatches to RabbitAlertPublisher and a logging subscriber.
-- Facade: WeatherFacade coordinates weather retrieval, rules and publishing.
-- Factory Method: NotificationFactory subclasses create notification handlers.
+The application is designed to be maintainable, extensible, and loosely coupled.
 
-### Service boundaries
-Weather service owns API retrieval, cache, rule evaluation and message publishing. RabbitMQ buffers durable messages on weather.alerts. Notification service owns message consumption and notification formatting, with manual acknowledgement. No shared database. Messages may be duplicated on retry; no deduplication or official alert integration is implemented. The thresholds (35 C and 50 km/h) are illustrative. The public API requires internet access. The REST API and broker are bound to localhost for demonstration.
+### Distributed Architecture
 
-### Tests
-Run `mvn test` or run all tests in IntelliJ. Seven pattern tests and three in-process acceptance tests use deterministic inputs and an in-memory observer instead of the broker; the manual requests above verify the real public API and broker integration separately. Record actual results after running them.
+The application consists of the following components:
 
-### Initial baseline
-Commit this version before refactoring. A planned improvement is to extract the duplicate rule evaluation and publishing loop in WeatherFacade.check and demo. Final diagrams, refactoring summary and test evidence will be added after verification.
+- **Weather Service:** Handles REST requests, retrieves weather data, evaluates conditions, and publishes alerts.
+- **Open-Meteo API:** Provides external weather information.
+- **RabbitMQ:** Handles asynchronous message delivery between services.
+- **Notification Service:** Receives alerts and creates formatted notifications.
+
+The Weather Service manages weather readings, cached data, and alert generation. RabbitMQ manages queued messages, while the Notification Service handles notification processing.
+
+A distributed architecture was selected to separate weather processing from notification delivery and allow the services to operate independently.
+
+The UML and architecture diagrams are located in `docs/uml`.
+
+### Design Patterns
+
+| Pattern | Implementation | Purpose |
+|---|---|---|
+| Adapter | OpenMeteoAdapter | Converts external API responses into internal weather objects. |
+| Proxy | CachingWeatherProxy | Reduces repeated external API requests through caching. |
+| Strategy | AlertStrategy | Supports different weather alert conditions. |
+| Builder | WeatherAlert.Builder | Simplifies weather alert construction. |
+| Observer | AlertSubject, AlertObserver | Notifies registered observers when alerts are generated. |
+| Factory Method | NotificationFactory | Creates appropriate notification handlers. |
+| Facade | WeatherFacade | Simplifies weather retrieval, evaluation, and publishing. |
+
+### Refactoring
+
+Three major refactoring changes were implemented.
+
+1. **WeatherFacade:** Extracted weather processing into smaller reusable methods to improve readability and reduce duplication.
+2. **NotificationService:** Replaced conditional factory selection with a configurable factory registry to improve extensibility and follow the Open/Closed Principle.
+3. **WeatherApplication:** Moved component configuration into WeatherConfiguration to separate application startup from dependency configuration.
+
+All seven design patterns were preserved during refactoring.
+
+### Application and Message Flow
+
+The client sends a REST request to the Weather Service. The service retrieves weather information through the caching proxy and Open-Meteo adapter.
+
+Alert strategies evaluate the weather conditions. Matching alerts are constructed using the Builder pattern and published through registered observers.
+
+RabbitMQ delivers the messages asynchronously to the Notification Service. The appropriate notification handler is created using Factory Method, and the formatted notification is displayed.
+
+### Testing
+
+| Test Type | Passed | Failed |
+|---|---:|---:|
+| Unit Tests | 7 | 0 |
+| Acceptance Tests | 3 | 0 |
+| Total | 10 | 0 |
+
+All ten tests passed after each refactoring change.
+
+Live integration testing also verified successful REST requests, external API communication, RabbitMQ message publishing, and notification delivery between the two services.
+
+### Setup Instructions
+
+Requirements:
+
+- Java 21
+- IntelliJ IDEA
+- Maven
+- Docker Desktop
+- Internet connection for Open-Meteo
+
+Start Rabbit
