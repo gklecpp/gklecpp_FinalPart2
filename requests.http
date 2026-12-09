@@ -1,0 +1,11 @@
+### Service health
+GET http://localhost:8080/api/weather/health
+
+### Actual public weather API via our service
+POST http://localhost:8080/api/weather/check?lat=34.05&lon=-118.25
+
+### Simulated severe weather, real RabbitMQ messages
+POST http://localhost:8080/api/weather/demo
+
+### Invalid coordinates: expect HTTP 400
+POST http://localhost:8080/api/weather/check?lat=100&lon=-118.25
